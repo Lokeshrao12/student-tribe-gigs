@@ -1,0 +1,471 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  STUDENT
+  BRAND
+  ADMIN
+}
+
+enum GigStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  PAUSED
+  FUNDED
+  IN_PROGRESS
+  SUBMITTED
+  UNDER_REVIEW
+  COMPLETED
+  CLOSED
+  CANCELLED
+  DISPUTED
+}
+
+enum ApplicationStatus {
+  DRAFT
+  APPLIED
+  VIEWED
+  SHORTLISTED
+  SELECTED
+  CONTRACTED
+  IN_PROGRESS
+  SUBMITTED
+  APPROVED
+  PAID
+  REJECTED
+  WITHDRAWN
+  EXPIRED
+  DISPUTED
+  CHANGES_REQUESTED
+}
+
+enum ContractStatus {
+  DRAFT
+  PENDING_APPROVALS
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  DISPUTED
+}
+
+enum SubmissionStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  CHANGES_REQUESTED
+}
+
+enum PaymentStatus {
+  NOT_FUNDED
+  CREATED
+  FUNDED
+  WORK_SUBMITTED
+  APPROVAL_WINDOW
+  PAYOUT_INITIATED
+  PAID
+  FAILED
+  REFUNDED
+  DISPUTED
+  CANCELLED
+}
+
+enum PayoutStatus {
+  PENDING
+  INITIATED
+  PAID
+  FAILED
+  HELD
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+model User {
+  id                    String          @id @default(uuid())
+  email                 String          @unique
+  role                  Role
+  status                String          @default("active")
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  studentProfile        StudentProfile?
+  brandProfile          BrandProfile?
+  postedGigs            Gig[]           @relation("BrandPostedGigs")
+  applications          Application[]   @relation("StudentApplications")
+  applicationEvents     ApplicationEvent[] @relation("ApplicationEventActor")
+  portfolioItems        PortfolioItem[]
+  assessments           Assessment[]
+  submissions           Submission[]    @relation("StudentSubmissions")
+  studentContracts      Contract[]      @relation("ContractStudent")
+  brandContracts       Contract[]      @relation("ContractBrand")
+  notifications         Notification[]
+  auditLogs             AuditLog[]
+  coinsLedger           CoinsLedger[]
+  reviews               Review[]        @relation("ReviewAuthor")
+  reports               Report[]
+  verifications         Verification[]  @relation("VerificationUser")
+  payouts               Payout[]
+  teamsLed              Team[]          @relation("TeamLeader")
+  teamMemberships       TeamMember[]
+  openedDisputes        Dispute[]       @relation("DisputeOpener")
+  consents              Consent[]
+}
+
+model StudentProfile {
+  id                    String          @id @default(uuid())
+  userId                String          @unique
+  name                  String
+  college               String?
+  bio                   String?
+  tier                  String          @default("BRONZE")
+  availableHoursPerWeek Int?
+  availability          String?
+  verificationStatus    VerificationStatus @default(UNVERIFIED)
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  user                  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skills                StudentSkill[]
+}
+
+model BrandProfile {
+  id                 String             @id @default(uuid())
+  userId             String             @unique
+  businessName       String
+  website            String?
+  verificationStatus VerificationStatus @default(UNVERIFIED)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Skill {
+  id          String        @id @default(uuid())
+  name        String        @unique
+  category    String
+  studentSkills StudentSkill[]
+  gigSkills   GigSkill[]
+}
+
+model StudentSkill {
+  studentProfileId String
+  skillId          String
+  level            String   @default("BEGINNER")
+  verifiedAt       DateTime?
+  studentProfile   StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  skill            Skill    @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([studentProfileId, skillId])
+}
+
+model PortfolioItem {
+  id          String   @id @default(uuid())
+  studentId   String
+  title       String
+  description String
+  artifactUrl String?
+  verifiedAt  DateTime?
+  createdAt   DateTime @default(now())
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model Assessment {
+  id          String   @id @default(uuid())
+  studentId   String
+  skill       String
+  rubric      Json
+  score       Int
+  passed      Boolean
+  artifactUrl String?
+  completedAt DateTime @default(now())
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model Verification {
+  id          String             @id @default(uuid())
+  userId      String
+  type        String
+  status      VerificationStatus @default(PENDING)
+  evidenceRef String?
+  reason      String?
+  reviewedBy  String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  user        User               @relation("VerificationUser", fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Gig {
+  id                 String      @id @default(uuid())
+  brandId            String
+  title              String
+  description        String
+  type               String
+  budgetPaise        Int
+  deadline           DateTime
+  effortHours        Int
+  location           String?
+  beginnerFriendly   Boolean     @default(false)
+  deliverableSchema  Json
+  acceptanceRubric   Json
+  revisionsAllowed   Int         @default(1)
+  reviewWindowHours  Int         @default(72)
+  status             GigStatus   @default(DRAFT)
+  publishedAt        DateTime?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  brand              User        @relation("BrandPostedGigs", fields: [brandId], references: [id])
+  skills             GigSkill[]
+  applications       Application[]
+  contracts          Contract[]
+  teams              Team[]
+
+  @@index([status, publishedAt])
+}
+
+model GigSkill {
+  gigId   String
+  skillId String
+  gig     Gig    @relation(fields: [gigId], references: [id], onDelete: Cascade)
+  skill   Skill  @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([gigId, skillId])
+}
+
+model Application {
+  id          String            @id @default(uuid())
+  gigId       String
+  studentId   String
+  proposal    String
+  answers     Json
+  proofRefs   Json
+  pricePaise  Int
+  status      ApplicationStatus @default(APPLIED)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  gig         Gig               @relation(fields: [gigId], references: [id], onDelete: Cascade)
+  student     User              @relation("StudentApplications", fields: [studentId], references: [id], onDelete: Cascade)
+  events      ApplicationEvent[]
+  contract    Contract?
+
+  @@unique([gigId, studentId])
+  @@index([gigId, status])
+}
+
+model ApplicationEvent {
+  id            String            @id @default(uuid())
+  applicationId String
+  actorId       String
+  fromStatus    ApplicationStatus?
+  toStatus      ApplicationStatus
+  reason        String
+  metadata      Json
+  createdAt     DateTime          @default(now())
+  application  Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  actor         User              @relation("ApplicationEventActor", fields: [actorId], references: [id])
+}
+
+model Contract {
+  id             String        @id @default(uuid())
+  gigId          String
+  applicationId  String        @unique
+  studentId      String
+  brandId        String
+  scopeSnapshot  Json
+  amountPaise    Int
+  revisionLimit  Int
+  status         ContractStatus @default(DRAFT)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  gig            Gig           @relation(fields: [gigId], references: [id])
+  application    Application   @relation(fields: [applicationId], references: [id])
+  student        User          @relation("ContractStudent", fields: [studentId], references: [id])
+  brand          User          @relation("ContractBrand", fields: [brandId], references: [id])
+  submissions    Submission[]
+  payments       Payment[]
+  disputes       Dispute[]
+  reviews        Review[]
+}
+
+model Submission {
+  id             String           @id @default(uuid())
+  contractId     String
+  studentId      String
+  status         SubmissionStatus @default(SUBMITTED)
+  deliverables   Json
+  notes          String
+  revisionNumber Int              @default(0)
+  submittedAt    DateTime         @default(now())
+  reviewDeadline DateTime
+  createdAt      DateTime         @default(now())
+  contract       Contract         @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  student        User             @relation("StudentSubmissions", fields: [studentId], references: [id])
+}
+
+model Payment {
+  id                String        @id @default(uuid())
+  contractId        String
+  amountPaise       Int
+  platformFeePaise  Int           @default(0)
+  status            PaymentStatus @default(NOT_FUNDED)
+  providerOrderId   String?       @unique
+  providerPaymentId String?       @unique
+  sandbox           Boolean       @default(true)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  contract          Contract      @relation(fields: [contractId], references: [id])
+  events            PaymentEvent[]
+  payouts           Payout[]
+
+  @@index([contractId, status])
+}
+
+model PaymentEvent {
+  id              String   @id @default(uuid())
+  paymentId       String
+  providerEventId String   @unique
+  eventType       String
+  payload         Json
+  processedAt     DateTime?
+  createdAt       DateTime @default(now())
+  payment         Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+}
+
+model Payout {
+  id          String      @id @default(uuid())
+  paymentId   String
+  studentId   String
+  amountPaise Int
+  status      PayoutStatus @default(PENDING)
+  providerRef String?     @unique
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  payment     Payment     @relation(fields: [paymentId], references: [id])
+  student     User        @relation(fields: [studentId], references: [id])
+}
+
+model Dispute {
+  id          String        @id @default(uuid())
+  contractId  String
+  openerId    String
+  reasonCode  String
+  description String
+  evidence    Json
+  status      DisputeStatus @default(OPEN)
+  resolution  String?
+  resolvedBy  String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  contract    Contract      @relation(fields: [contractId], references: [id])
+  opener      User          @relation("DisputeOpener", fields: [openerId], references: [id])
+}
+
+model Team {
+  id          String       @id @default(uuid())
+  gigId       String
+  leaderId    String
+  name        String
+  createdAt   DateTime     @default(now())
+  gig         Gig          @relation(fields: [gigId], references: [id], onDelete: Cascade)
+  leader      User         @relation("TeamLeader", fields: [leaderId], references: [id])
+  members     TeamMember[]
+}
+
+model TeamMember {
+  teamId        String
+  userId        String
+  role          String
+  sharePercent  Int
+  joinedAt      DateTime @default(now())
+  team          Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([teamId, userId])
+}
+
+model Review {
+  id          String   @id @default(uuid())
+  contractId  String
+  authorId    String
+  targetId    String
+  rating      Int
+  dimensions  Json
+  comment     String?
+  createdAt   DateTime @default(now())
+  contract    Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  author      User     @relation("ReviewAuthor", fields: [authorId], references: [id])
+
+  @@unique([contractId, authorId])
+}
+
+model Report {
+  id          String   @id @default(uuid())
+  reporterId  String
+  resourceType String
+  resourceId  String
+  reasonCode  String
+  details     String?
+  status      String   @default("OPEN")
+  createdAt   DateTime @default(now())
+  reporter    User     @relation(fields: [reporterId], references: [id])
+}
+
+model Consent {
+  id          String   @id @default(uuid())
+  userId      String
+  consentType String
+  version     String
+  granted     Boolean
+  metadata    Json
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  body      String
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String
+  entityType String
+  entityId   String
+  fromState  String?
+  toState    String
+  reason     String?
+  metadata   Json
+  createdAt  DateTime @default(now())
+  actor      User     @relation(fields: [actorId], references: [id])
+
+  @@index([entityType, entityId, createdAt])
+}
+
+model CoinsLedger {
+  id        String   @id @default(uuid())
+  userId    String
+  type      String
+  amount    Int
+  balance   Int
+  source    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
